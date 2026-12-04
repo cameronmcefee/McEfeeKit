@@ -13,11 +13,13 @@ import McEfeeKitPersistence
 
 struct InboxItemV1: VersionedModel {
   static let version = 1
+  static let kind: String? = nil
   var title: String
 }
 
 struct InboxItemV2: UpgradedModel {
   static let version = 2
+  static let kind: String? = nil
   var title: String
   var isDone: Bool
 
@@ -41,7 +43,7 @@ let item = try store.load(InboxItem.self, from: data, location: "inbox/\(id).jso
 
 A file with no `version` key is version 0, the shape from before versioning. Give it a type with `version = 0` only if you need to read those files; nothing saves version 0. A top-level array or scalar has nowhere to keep `version`, so it is version 0 too: its type decodes it exactly as it arrived, and the step up to version 1 wraps it in an object. With no version 0 type, it is refused as an older version. `save` always writes an object, so a model that encodes to a bare array is refused; wrap it in a struct.
 
-Set `static let kind` on a model whose files carry a `kind` key. It is checked from version 1 on.
+Every model declares `static let kind: String? = nil`, or a name such as `static let kind: String? = "inbox-item"` when its files carry a `kind` key. It is checked from version 1 on. There is no default, so a missing `?` fails to compile instead of silently dropping the check.
 
 `save` writes one canonical form: keys sorted by UTF-16 code unit, two-space indent, and strings and numbers as `JSON.stringify` writes them. A golden file compares byte for byte, and the JavaScript package writes the same bytes. Two limits come with it. Swift can’t hold a lone surrogate in a string. `JSONDecoder` also merges keys that differ only by Unicode normalization.
 

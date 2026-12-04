@@ -5,11 +5,13 @@ import McEfeeKitPersistence
 /// The shape from before versioning.
 struct InboxItemV0: VersionedModel {
   static let version = 0
+  static let kind: String? = nil
   var title: String
 }
 
 struct InboxItemV1: UpgradedModel {
   static let version = 1
+  static let kind: String? = nil
   var title: String
   var isDone: Bool
 
@@ -25,6 +27,7 @@ struct InboxItemV1: UpgradedModel {
 
 struct InboxItemV2: UpgradedModel {
   static let version = 2
+  static let kind: String? = nil
   var title: String
   var isDone: Bool
   var tags: [String]
@@ -66,11 +69,13 @@ struct NoteV2: UpgradedModel {
 
 struct ThrowingV0: VersionedModel {
   static let version = 0
+  static let kind: String? = nil
   var legacy: String
 }
 
 struct ThrowingV1: UpgradedModel {
   static let version = 1
+  static let kind: String? = nil
   var title: String
 
   struct Unknown: Error {}
@@ -83,6 +88,7 @@ struct ThrowingV1: UpgradedModel {
 /// A chain whose `Previous` skips a version.
 struct SkippingV3: UpgradedModel {
   static let version = 3
+  static let kind: String? = nil
   var title: String
   init(upgrading previous: InboxItemV1) throws { title = previous.title }
 }
@@ -90,17 +96,20 @@ struct SkippingV3: UpgradedModel {
 /// A chain that starts at version 1, with no version 0 type.
 struct StartsAtOneV1: VersionedModel {
   static let version = 1
+  static let kind: String? = nil
   var title: String
 }
 
 struct StartsAtOneV2: UpgradedModel {
   static let version = 2
+  static let kind: String? = nil
   var title: String
   init(upgrading previous: StartsAtOneV1) throws { title = previous.title }
 }
 
 struct ArrayModelV1: VersionedModel {
   static let version = 1
+  static let kind: String? = nil
   var items: [Int]
 
   func encode(to encoder: any Encoder) throws {
@@ -118,6 +127,7 @@ struct ArrayModelV1: VersionedModel {
 
 struct HasVersionKeyV1: VersionedModel {
   static let version = 1
+  static let kind: String? = nil
   var version: Int
 }
 
@@ -129,21 +139,25 @@ struct HasKindKeyV1: VersionedModel {
 
 struct OwnKindKeyV1: VersionedModel {
   static let version = 1
+  static let kind: String? = nil
   var kind: String
 }
 
 struct VersionZeroOnly: VersionedModel {
   static let version = 0
+  static let kind: String? = nil
   var title: String
 }
 
 struct BigNumberV1: VersionedModel {
   static let version = 1
+  static let kind: String? = nil
   var value: Double
 }
 
 struct BigIntV1: VersionedModel {
   static let version = 1
+  static let kind: String? = nil
   var value: UInt64
 }
 
@@ -175,17 +189,20 @@ struct StrictV1: VersionedModel {
 
 struct BigIntFieldV1: VersionedModel {
   static let version = 1
+  static let kind: String? = nil
   var value: Int64
 }
 
 struct DecimalFieldV1: VersionedModel {
   static let version = 1
+  static let kind: String? = nil
   var value: Decimal
 }
 
 /// A list saved as a bare array before versioning.
 struct ListV0: VersionedModel {
   static let version = 0
+  static let kind: String? = nil
   var items: [Int]
 
   init(items: [Int]) { self.items = items }
@@ -204,6 +221,7 @@ struct ListV0: VersionedModel {
 
 struct ListV1: UpgradedModel {
   static let version = 1
+  static let kind: String? = nil
   var items: [Int]
 
   init(upgrading previous: ListV0) throws { items = previous.items }
@@ -212,6 +230,7 @@ struct ListV1: UpgradedModel {
 /// A count saved as a bare number before versioning.
 struct CountV0: VersionedModel {
   static let version = 0
+  static let kind: String? = nil
   var count: Int
 
   init(count: Int) { self.count = count }
@@ -228,6 +247,7 @@ struct CountV0: VersionedModel {
 
 struct CountV1: UpgradedModel {
   static let version = 1
+  static let kind: String? = nil
   var count: Int
 
   init(upgrading previous: CountV0) throws { count = previous.count }
