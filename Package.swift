@@ -12,6 +12,14 @@ let package = Package(
       name: "McEfeeKit",
       targets: ["McEfeeKit"]
     ),
+    .library(
+      name: "McEfeeKitPersistence",
+      targets: ["McEfeeKitPersistence"]
+    ),
+    .library(
+      name: "McEfeeKitPersistenceTesting",
+      targets: ["McEfeeKitPersistenceTesting"]
+    ),
   ],
   targets: [
     .target(
@@ -19,6 +27,17 @@ let package = Package(
     .testTarget(
       name: "McEfeeKitTests",
       dependencies: ["McEfeeKit"]
+    ),
+    .target(
+      name: "McEfeeKitPersistence"),
+    .target(
+      name: "McEfeeKitPersistenceTesting",
+      dependencies: ["McEfeeKitPersistence"]
+    ),
+    .testTarget(
+      name: "McEfeeKitPersistenceTests",
+      dependencies: ["McEfeeKitPersistence", "McEfeeKitPersistenceTesting"],
+      resources: [.copy("Fixtures"), .copy("Conformance")]
     ),
   ]
 )
