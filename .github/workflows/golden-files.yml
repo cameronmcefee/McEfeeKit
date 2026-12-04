@@ -9,3 +9,21 @@ permissions:
 jobs:
   append-only:
     uses: cameronmcefee/mcefeekit-js/.github/workflows/append-only.yml@v1.0.1
+
+  # The append-only check doesn't cover the pinned conformance pair, and an edited canonical.json would let a Swift
+  # writer bug pass while drifting from JavaScript, so the pair must equal mcefeekit-js's at the tag SOURCE names.
+  conformance-matches-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refetch the conformance pair at the pinned tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(head -n 1 Tests/McEfeeKitPersistenceTests/Conformance/SOURCE)"
+          bin/update-conformance.sh "$tag"
+          if ! git diff --exit-code -- Tests/McEfeeKitPersistenceTests/Conformance; then
+            echo "Expected Tests/McEfeeKitPersistenceTests/Conformance to match mcefeekit-js at $tag, but it differs (above). Run bin/update-conformance.sh <tag> instead of editing these files." >&2
+            exit 1
+          fi
