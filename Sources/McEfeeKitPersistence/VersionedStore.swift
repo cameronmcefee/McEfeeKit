@@ -68,10 +68,18 @@ public struct VersionedStore: Sendable {
     }
   }
 
+  /// How `save` lays out the canonical bytes. Keys, numbers, and strings are the same either way.
+  public enum Layout: Sendable {
+    /// Two-space indent and a trailing newline. Files on disk and golden files always use this.
+    case pretty
+    /// No whitespace at all, for payloads that live in a URL, where every byte counts.
+    case compact
+  }
+
   /// Encodes `model`, adds its `version` key, and writes the canonical form, so a golden file compares byte for byte.
-  public func save<Model: VersionedModel>(_ model: Model) throws -> Data {
+  public func save<Model: VersionedModel>(_ model: Model, layout: Layout = .pretty) throws -> Data {
     do {
-      return try CanonicalForm.data(for: model, addingEnvelope: true)
+      return try CanonicalForm.data(for: model, addingEnvelope: true, layout: layout)
     } catch let issue as VersionedStoreIssue {
       reporter.send(issue)
       throw issue

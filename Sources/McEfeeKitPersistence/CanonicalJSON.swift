@@ -15,14 +15,16 @@ enum CanonicalJSONError: Error, Equatable, CustomStringConvertible {
 /// Writes a value in the form pinned by the versioned-models proposal ("Canonical bytes"), so the Swift and
 /// JavaScript writers produce identical files and a golden file compares byte for byte.
 enum CanonicalJSON {
-  static func data(for value: JSONValue) throws -> Data {
+  /// Compact is the same bytes with every space, newline, and the trailing newline left out, which is what
+  /// `JSON.stringify` gives for the same sorted value.
+  static func data(for value: JSONValue, layout: VersionedStore.Layout = .pretty) throws -> Data {
     var output = ""
-    try write(value, indent: 0, to: &output)
-    output += "\n"
+    try write(value, layout: layout, indent: 0, to: &output)
+    if layout == .pretty { output += "\n" }
     return Data(output.utf8)
   }
 
-  private static func write(_ value: JSONValue, indent: Int, to output: inout String) throws {
+  private static func write(_ value: JSONValue, layout: VersionedStore.Layout, indent: Int, to output: inout String) throws {
     switch value {
     case .null:
       output += "null"
@@ -42,13 +44,15 @@ enum CanonicalJSON {
         output += "[]"
         return
       }
-      output += "[\n"
+      output += layout == .pretty ? "[\n" : "["
       for (index, element) in values.enumerated() {
-        output += String(repeating: "  ", count: indent + 1)
-        try write(element, indent: indent + 1, to: &output)
-        output += index == values.count - 1 ? "\n" : ",\n"
+        if layout == .pretty { output += String(repeating: "  ", count: indent + 1) }
+        try write(element, layout: layout, indent: indent + 1, to: &output)
+        let last = index == values.count - 1
+        output += last ? (layout == .pretty ? "\n" : "") : (layout == .pretty ? ",\n" : ",")
       }
-      output += String(repeating: "  ", count: indent) + "]"
+      if layout == .pretty { output += String(repeating: "  ", count: indent) }
+      output += "]"
     case .object(let object):
       guard !object.isEmpty else {
         output += "{}"
@@ -56,15 +60,17 @@ enum CanonicalJSON {
       }
       // UTF-16 order is JavaScript's default sort; Swift's String ordering differs for characters outside the BMP.
       let keys = object.keys.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
-      output += "{\n"
+      output += layout == .pretty ? "{\n" : "{"
       for (index, key) in keys.enumerated() {
-        output += String(repeating: "  ", count: indent + 1)
+        if layout == .pretty { output += String(repeating: "  ", count: indent + 1) }
         writeString(key, to: &output)
-        output += ": "
-        try write(object[key]!, indent: indent + 1, to: &output)
-        output += index == keys.count - 1 ? "\n" : ",\n"
+        output += layout == .pretty ? ": " : ":"
+        try write(object[key]!, layout: layout, indent: indent + 1, to: &output)
+        let last = index == keys.count - 1
+        output += last ? (layout == .pretty ? "\n" : "") : (layout == .pretty ? ",\n" : ",")
       }
-      output += String(repeating: "  ", count: indent) + "}"
+      if layout == .pretty { output += String(repeating: "  ", count: indent) }
+      output += "}"
     }
   }
 

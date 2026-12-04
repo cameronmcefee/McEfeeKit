@@ -341,3 +341,70 @@ private func json(_ text: String) -> Data { Data(text.utf8) }
     }
   }
 }
+
+private struct FeedLinkV1: VersionedModel, Equatable {
+  struct Entry: Codable, Equatable {
+    var name: String
+    var scores: [Double]
+  }
+
+  static let version = 1
+  static let kind: String? = nil
+  var title: String
+  var entries: [Entry]
+  var extra: [String: [String]]
+  var empty: [String]
+}
+
+@Suite struct CompactLayoutTests {
+  private let model = FeedLinkV1(
+    title: "Say \"hi\"\n", entries: [.init(name: "a", scores: [1, 2.5])], extra: ["k": ["x", "y"]], empty: [])
+
+  @Test func savesCompactBytes() throws {
+    let bytes = try Recorder().store.save(model, layout: .compact)
+    #expect(
+      String(decoding: bytes, as: UTF8.self)
+        == #"{"empty":[],"entries":[{"name":"a","scores":[1,2.5]}],"extra":{"k":["x","y"]},"title":"Say \"hi\"\n","version":1}"#
+    )
+  }
+
+  @Test func loadsCompactBytesBackToAnEqualModel() throws {
+    let store = Recorder().store
+    let loaded = try store.load(FeedLinkV1.self, from: store.save(model, layout: .compact), location: "test")
+    #expect(loaded == model)
+  }
+
+  @Test func defaultSaveStaysPretty() throws {
+    let store = Recorder().store
+    #expect(try store.save(model) == store.save(model, layout: .pretty))
+    #expect(String(decoding: try store.save(model), as: UTF8.self).hasSuffix("}\n"))
+  }
+
+  @Test func compactEqualsPrettyWithoutWhitespaceOutsideStrings() throws {
+    let url = try #require(Bundle.module.url(forResource: "Conformance/input", withExtension: "json"))
+    let value = try JSONValue.parse(Data(contentsOf: url), mode: .file)
+    let pretty = String(decoding: try CanonicalJSON.data(for: value), as: UTF8.self)
+    let compact = String(decoding: try CanonicalJSON.data(for: value, layout: .compact), as: UTF8.self)
+    var stripped = ""
+    var inString = false
+    var escaped = false
+    for character in pretty {
+      if inString {
+        stripped.append(character)
+        if escaped {
+          escaped = false
+        } else if character == "\\" {
+          escaped = true
+        } else if character == "\"" {
+          inString = false
+        }
+      } else if character == "\"" {
+        inString = true
+        stripped.append(character)
+      } else if !character.isWhitespace {
+        stripped.append(character)
+      }
+    }
+    #expect(compact == stripped)
+  }
+}
