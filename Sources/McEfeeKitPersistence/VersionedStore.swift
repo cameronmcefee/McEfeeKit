@@ -87,6 +87,7 @@ extension VersionedStore {
   private final class Reporter: Sendable {
     private struct Key: Hashable {
       let model: String
+      let caseName: String
       let arrived: String
     }
 
@@ -98,7 +99,7 @@ extension VersionedStore {
     }
 
     func send(_ issue: VersionedStoreIssue) {
-      let key = Key(model: issue.model, arrived: issue.arrived)
+      let key = Key(model: issue.model, caseName: issue.caseName, arrived: issue.arrived)
       let isNew = sent.withLock { $0.insert(key).inserted }
       // Outside the lock, so a slow or re-entrant report can't block other loads.
       if isNew { report(issue) }

@@ -92,6 +92,22 @@ private func json(_ text: String) -> Data { Data(text.utf8) }
     #expect(arrived == shown)
   }
 
+  @Test func reportsDifferentProblemsThatShareAnArrivedValueSeparately() {
+    let recorder = Recorder()
+    let store = recorder.store
+    // Each pair arrives as the same text, "1" and "0", but is a different problem.
+    let loads: [() -> Void] = [
+      { _ = try? store.load(ThrowingV1.self, from: json(#"{"version": 1, "title": 4}"#), location: "x") },
+      { _ = try? store.load(ThrowingV1.self, from: json(#"{"legacy": "x"}"#), location: "x") },
+      { _ = try? store.load(StartsAtOneV2.self, from: json(#"{"title": "a"}"#), location: "x") },
+      { _ = try? store.load(ThrowingV1.self, from: json(#"{"legacy": 4}"#), location: "x") },
+    ]
+    for load in loads { load() }
+    #expect(recorder.issues.count == 4)
+    for load in loads { load() }
+    #expect(recorder.issues.count == 4)
+  }
+
   @Test func reportsAMalformedVersionOnceToo() {
     let recorder = Recorder()
     let store = recorder.store

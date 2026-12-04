@@ -61,7 +61,25 @@ public enum VersionedStoreIssue: Error, Sendable, CustomStringConvertible, Local
     }
   }
 
-  /// The version, or the offending value, that arrived. Repeats of one model and arrival are reported once.
+  /// Part of the dedupe key, so different problems that happen to share an arrived value, such as `undecodable` at
+  /// version 1 and `upgradeFailed` from version 1, are each reported.
+  var caseName: String {
+    switch self {
+    case .newerVersion: "newerVersion"
+    case .invalidVersion: "invalidVersion"
+    case .olderVersion: "olderVersion"
+    case .notAnObject: "notAnObject"
+    case .kindMismatch: "kindMismatch"
+    case .notJSON: "notJSON"
+    case .undecodable: "undecodable"
+    case .upgradeFailed: "upgradeFailed"
+    case .chainMiswired: "chainMiswired"
+    case .cannotSave: "cannotSave"
+    }
+  }
+
+  /// The version, or the offending value, that arrived. Repeats of one problem with one model and arrival are
+  /// reported once.
   var arrived: String {
     switch self {
     case .newerVersion(_, _, let arrived, _), .olderVersion(_, _, let arrived, _): String(arrived)
