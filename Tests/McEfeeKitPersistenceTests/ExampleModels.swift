@@ -1,3 +1,5 @@
+import Foundation
+
 import McEfeeKitPersistence
 
 /// The shape from before versioning.
@@ -174,4 +176,9 @@ struct StrictV1: VersionedModel {
 struct BigIntFieldV1: VersionedModel {
   static let version = 1
   var value: Int64
+}
+
+struct DecimalFieldV1: VersionedModel {
+  static let version = 1
+  var value: Decimal
 }

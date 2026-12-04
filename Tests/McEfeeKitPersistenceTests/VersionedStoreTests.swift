@@ -272,6 +272,43 @@ private func json(_ text: String) -> Data { Data(text.utf8) }
     #expect(try store.load(BigNumberV1.self, from: bytes, location: "x").value == value)
   }
 
+  @Test(arguments: ["12345678901234567.89", "0.1234567890123456789"])
+  func refusesToSaveADecimalAFloatingPointNumberWouldRound(text: String) throws {
+    let value = try #require(Decimal(string: text))
+    let recorder = Recorder()
+    #expect(throws: VersionedStoreIssue.self) { try recorder.store.save(DecimalFieldV1(value: value)) }
+    guard case .cannotSave(_, _, _, let underlying?)? = recorder.issues.first else {
+      Issue.record("expected cannotSave with a cause, got \(recorder.issues)")
+      return
+    }
+    #expect("\(underlying)".contains(text.prefix(17)))
+  }
+
+  @Test(arguments: ["12345678901234567.89", "0.1234567890123456789", "1234567.123456789012345678"])
+  func refusesADecimalTokenADoubleWouldRound(token: String) {
+    #expect(throws: DecodingError.self) { try JSONValue.parse(Data(token.utf8), mode: .modelEncoding) }
+  }
+
+  @Test(arguments: ["1.5", "0.1", "1e+21", "1.7976931348623157e308", "5e-324", "0.30000000000000004"])
+  func acceptsADecimalTokenADoubleHoldsExactly(token: String) throws {
+    #expect(throws: Never.self) { try JSONValue.parse(Data(token.utf8), mode: .modelEncoding) }
+  }
+
+  @Test func savesAndLoadsADecimalThatADoubleHoldsExactly() throws {
+    let store = Recorder().store
+    let value = try #require(Decimal(string: "1.5"))
+    let bytes = try store.save(DecimalFieldV1(value: value))
+    #expect(String(decoding: bytes, as: UTF8.self) == "{\n  \"value\": 1.5,\n  \"version\": 1\n}\n")
+    #expect(try store.load(DecimalFieldV1.self, from: bytes, location: "x").value == value)
+  }
+
+  @Test(arguments: [1e21, 5e-324, 1.7976931348623157e308, 0.1, 0.30000000000000004, 1e-7, 1e-130, 3e165])
+  func savesADoubleFieldWhoseDigitsADecimalWouldReadDifferently(value: Double) throws {
+    let store = Recorder().store
+    let bytes = try store.save(BigNumberV1(value: value))
+    #expect(try store.load(BigNumberV1.self, from: bytes, location: "x").value == value)
+  }
+
   @Test func loadsAWholeNumberBeyondTheSafeLimitIntoAnIntField() throws {
     let model = try Recorder().store.load(
       BigIntFieldV1.self, from: json(#"{"version": 1, "value": 9007199254740993}"#), location: "x")

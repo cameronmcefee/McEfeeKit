@@ -18,7 +18,8 @@ enum JSONValue: Equatable, Sendable {
 /// What is being parsed decides how strict it is about numbers.
 enum JSONParseMode: Sendable {
   /// A model's own encoding, about to be saved: a whole number above 2^53 − 1 is refused, because the JavaScript
-  /// reader would round it. A `Double` field arrives as an exponent token, so it is not affected.
+  /// reader would round it, and so is a fractional `Decimal` that a double can't hold. A `Double` field arrives as its
+  /// shortest digits, so it is not affected.
   case modelEncoding
   /// A file being loaded: any finite number is accepted, so a file written by another build still loads.
   case file
@@ -79,6 +80,7 @@ extension JSONValue: Codable {
         self = .number(try Self.readable(value, digits: String(value), as: Double(value), in: single))
       }
     } else if let value = try? single.decode(Double.self) {
+      if mode == .modelEncoding { try Self.notRoundedDecimal(value, in: single) }
       self = .number(value)
     } else {
       self = .string(try single.decode(String.self))
@@ -101,6 +103,20 @@ extension JSONValue: Codable {
         debugDescription: "\(value) would be written by JavaScript as \(written ?? "NaN").")
     }
     return double
+  }
+
+  /// `JSONEncoder` writes a `Decimal` as a bare number such as `12345678901234567.89`, which reads back here as the
+  /// nearest double. A token is kept only if that double's JavaScript digits are the same decimal. A token `Decimal`
+  /// can't read at all (beyond about 1e-128 and 3e165) can't have come from a `Decimal` field, so it is a `Double`,
+  /// which already writes its shortest digits.
+  private static func notRoundedDecimal(_ double: Double, in container: any SingleValueDecodingContainer) throws {
+    guard let decimal = try? container.decode(Decimal.self) else { return }
+    let written = JSONNumber.javaScriptString(for: double)
+    guard let written, let reread = Decimal(string: written), reread == decimal else {
+      throw DecodingError.dataCorruptedError(
+        in: container,
+        debugDescription: "\(decimal) would be written by JavaScript as \(written ?? "NaN").")
+    }
   }
 
   func encode(to encoder: any Encoder) throws {
