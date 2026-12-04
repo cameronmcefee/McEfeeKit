@@ -108,7 +108,7 @@ enum CanonicalForm {
     }
     let value: JSONValue
     do {
-      value = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(model))
+      value = try JSONValue.parse(JSONEncoder().encode(model), mode: .modelEncoding)
     } catch {
       throw VersionedStoreIssue.cannotSave(
         model: name, expected: "a model that encodes to JSON JavaScript can read back", arrived: "an encoding error",
@@ -158,7 +158,7 @@ public enum GoldenFileSupport {
 
   /// The version a file carries, and whether it has a `version` key at all.
   public static func version(of data: Data, model: String, location: String) throws -> (version: Int, hasKey: Bool) {
-    guard case .object(let object) = try JSONDecoder().decode(JSONValue.self, from: data) else {
+    guard case .object(let object) = try JSONValue.parse(data, mode: .file) else {
       throw VersionedStoreIssue.notAnObject(model: model, arrived: "a value that isn’t an object", location: location)
     }
     return (try VersionProbe.version(in: object, model: model, location: location), object["version"] != nil)
@@ -174,7 +174,7 @@ public enum GoldenFileSupport {
   private static func roundTrip<M: VersionedModel>(of _: M.Type, data: Data, model: String, location: String) throws
     -> Data
   {
-    guard case .object(let object) = try JSONDecoder().decode(JSONValue.self, from: data) else {
+    guard case .object(let object) = try JSONValue.parse(data, mode: .file) else {
       throw VersionedStoreIssue.notAnObject(model: model, arrived: "a value that isn’t an object", location: location)
     }
     let version = try VersionProbe.version(in: object, model: model, location: location)

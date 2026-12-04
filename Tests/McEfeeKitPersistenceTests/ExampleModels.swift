@@ -144,3 +144,34 @@ struct BigIntV1: VersionedModel {
   static let version = 1
   var value: UInt64
 }
+
+/// Refuses any key it doesn't know, so it fails unless the store strips `version` and `kind` first.
+struct StrictV1: VersionedModel {
+  static let version = 1
+  static let kind: String? = "strict"
+  var title: String
+
+  private enum CodingKeys: String, CodingKey { case title }
+
+  init(title: String) { self.title = title }
+
+  init(from decoder: any Decoder) throws {
+    let raw = try decoder.container(keyedBy: AnyKey.self)
+    guard raw.allKeys.map(\.stringValue) == ["title"] else {
+      throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "unexpected keys \(raw.allKeys)"))
+    }
+    title = try decoder.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .title)
+  }
+
+  private struct AnyKey: CodingKey {
+    var stringValue: String
+    var intValue: Int? { nil }
+    init?(stringValue: String) { self.stringValue = stringValue }
+    init?(intValue: Int) { nil }
+  }
+}
+
+struct BigIntFieldV1: VersionedModel {
+  static let version = 1
+  var value: Int64
+}

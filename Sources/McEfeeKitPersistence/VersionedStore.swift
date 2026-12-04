@@ -22,7 +22,7 @@ public struct VersionedStore: Sendable {
       let chain = try VersionedChain.make(for: Current.self, model: model, location: location)
       let value: JSONValue
       do {
-        value = try JSONDecoder().decode(JSONValue.self, from: data)
+        value = try JSONValue.parse(data, mode: .file)
       } catch {
         throw VersionedStoreIssue.notJSON(model: model, location: location, underlying: error)
       }

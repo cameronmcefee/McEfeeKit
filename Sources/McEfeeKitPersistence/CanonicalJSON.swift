@@ -31,6 +31,10 @@ enum CanonicalJSON {
     case .number(let value):
       guard let text = JSONNumber.javaScriptString(for: value) else { throw CanonicalJSONError.nonFiniteNumber }
       output += text
+    case .largeWholeNumber(let value):
+      output += String(value)
+    case .largeUnsignedWholeNumber(let value):
+      output += String(value)
     case .string(let value):
       writeString(value, to: &output)
     case .array(let values):

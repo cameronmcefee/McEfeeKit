@@ -83,10 +83,49 @@ import Testing
     #expect(String(decoding: bytes, as: UTF8.self) == "{\n  \"\u{1F600}\": null,\n  \"\u{FF5E}\": null\n}\n")
   }
 
-  @Test func parsingRefusesIntegersADoubleWouldRound() {
-    #expect(throws: DecodingError.self) { try JSONDecoder().decode(JSONValue.self, from: Data("18446744073709551615".utf8)) }
-    #expect(throws: DecodingError.self) { try JSONDecoder().decode(JSONValue.self, from: Data("9007199254740993".utf8)) }
-    #expect(throws: Never.self) { try JSONDecoder().decode(JSONValue.self, from: Data("9007199254740992".utf8)) }
+  @Test(arguments: [
+    "9007199254740991", "-9007199254740991", "9007199254740992", "-9007199254740992", "10000000000000000",
+    "1152921504606847000", "-1152921504606847000",
+  ])
+  func acceptsIntegersJavaScriptWritesBackUnchanged(token: String) throws {
+    #expect(throws: Never.self) { try JSONValue.parse(Data(token.utf8), mode: .modelEncoding) }
+  }
+
+  @Test(arguments: [
+    "9007199254740993", "-9007199254740993", "1152921504606846976", "-1152921504606846976", "4611686018427387904",
+    "-4611686018427387904", "18446744073709551615", "-9223372036854775808",
+  ])
+  func refusesIntegersJavaScriptWouldRound(token: String) {
+    #expect(throws: DecodingError.self) { try JSONValue.parse(Data(token.utf8), mode: .modelEncoding) }
+  }
+
+  @Test(arguments: [
+    "9007199254740992", "-9007199254740992", "4611686018427387904", "9007199254740993", "18446744073709551615",
+    "-9223372036854775808",
+  ])
+  func keepsIntegersBeyondTheSafeLimitInAFile(token: String) throws {
+    let value = try JSONValue.parse(Data(token.utf8), mode: .file)
+    let written = String(decoding: try CanonicalJSON.data(for: value), as: UTF8.self)
+    #expect(written == token + "\n")
+  }
+
+  @Test func mergesKeysThatDifferOnlyByNormalization() throws {
+    let text = "{\"\u{E9}\": 1, \"e\u{301}\": 2}"
+    let value = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
+    guard case .object(let object) = value else {
+      Issue.record("expected an object")
+      return
+    }
+    #expect(object.count == 1)
+  }
+
+  @Test func readsAnExactlyRepeatedKeyAsOne() throws {
+    let value = try JSONDecoder().decode(JSONValue.self, from: Data(#"{"a": 1, "a": 2}"#.utf8))
+    guard case .object(let object) = value else {
+      Issue.record("expected an object")
+      return
+    }
+    #expect(object.count == 1)
   }
 
   @Test func readsBoolsAndNumbersApart() throws {

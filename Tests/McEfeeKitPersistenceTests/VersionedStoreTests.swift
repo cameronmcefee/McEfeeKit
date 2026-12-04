@@ -205,6 +205,12 @@ private func json(_ text: String) -> Data { Data(text.utf8) }
     #expect(model.kind == "mine")
   }
 
+  @Test func stripsVersionAndKindBeforeTheModelDecodes() throws {
+    let model = try Recorder().store.load(
+      StrictV1.self, from: json(#"{"version": 1, "kind": "strict", "title": "a"}"#), location: "x")
+    #expect(model.title == "a")
+  }
+
   // MARK: save
 
   @Test func refusesToSaveVersionZero() {
@@ -241,5 +247,29 @@ private func json(_ text: String) -> Data { Data(text.utf8) }
   @Test func refusesToSaveANumberJavaScriptCantReadBack() {
     #expect(throws: VersionedStoreIssue.self) { try Recorder().store.save(BigIntV1(value: UInt64.max)) }
     #expect(throws: VersionedStoreIssue.self) { try Recorder().store.save(BigNumberV1(value: .nan)) }
+  }
+
+  @Test(arguments: [1e16, 1152921504606846976.0, 1e21, 9007199254740992.0])
+  func savesAndLoadsALargeDoubleField(value: Double) throws {
+    let store = Recorder().store
+    let bytes = try store.save(BigNumberV1(value: value))
+    #expect(try store.load(BigNumberV1.self, from: bytes, location: "x").value == value)
+  }
+
+  @Test func loadsAWholeNumberBeyondTheSafeLimitIntoAnIntField() throws {
+    let model = try Recorder().store.load(
+      BigIntFieldV1.self, from: json(#"{"version": 1, "value": 9007199254740993}"#), location: "x")
+    #expect(model.value == 9_007_199_254_740_993)
+  }
+
+  @Test(arguments: [Int64(1) << 60, Int64(1) << 62, -(Int64(1) << 60)])
+  func refusesToSaveAnIntegerFieldJavaScriptWouldRound(value: Int64) {
+    #expect(throws: VersionedStoreIssue.self) { try Recorder().store.save(BigIntFieldV1(value: value)) }
+  }
+
+  @Test func refusesToSaveAWholeNumberBeyondTheSafeLimit() {
+    #expect(throws: VersionedStoreIssue.self) {
+      try Recorder().store.save(BigIntFieldV1(value: 9_007_199_254_740_993))
+    }
   }
 }
