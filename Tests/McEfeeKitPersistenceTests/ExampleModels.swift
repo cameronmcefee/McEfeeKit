@@ -232,3 +232,24 @@ struct CountV1: UpgradedModel {
 
   init(upgrading previous: CountV0) throws { count = previous.count }
 }
+
+/// The shape from before versioning, whose own `kind` is a legacy marker. It declares the same static kind as its
+/// successor, so only the version decides whether the store checks and strips the key.
+struct ThingV0: VersionedModel {
+  static let version = 0
+  static let kind: String? = "thing"
+  var kind: String
+  var name: String
+}
+
+struct ThingV1: UpgradedModel {
+  static let version = 1
+  static let kind: String? = "thing"
+  var name: String
+  var legacyKind: String?
+
+  init(upgrading previous: ThingV0) throws {
+    name = previous.name
+    legacyKind = previous.kind
+  }
+}
