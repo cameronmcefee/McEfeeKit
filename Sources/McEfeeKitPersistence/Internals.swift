@@ -18,6 +18,13 @@ enum VersionedModelName {
 }
 
 enum VersionProbe {
+  /// A value that isn't an object has nowhere to keep a `version`, so it is version 0: a bare array or scalar saved
+  /// before versioning. From version 1 on a saved value is always an object.
+  static func version(of value: JSONValue, model: String, location: String) throws -> (version: Int, hasKey: Bool) {
+    guard case .object(let object) = value else { return (0, false) }
+    return (try version(in: object, model: model, location: location), object["version"] != nil)
+  }
+
   /// A missing key is 0. An integral number at or above 0 is accepted, `1.0` included, because JavaScript can't tell
   /// it from `1`. Everything else is refused.
   static func version(in object: [String: JSONValue], model: String, location: String) throws -> Int {
@@ -76,8 +83,10 @@ struct VersionedChain {
 
   /// What a file carries around the model's own fields, and what the saved version's type expects of it.
   static func envelope(
-    of object: [String: JSONValue], for type: any VersionedModel.Type, version: Int, model: String, location: String
+    of value: JSONValue, for type: any VersionedModel.Type, version: Int, model: String, location: String
   ) throws -> JSONValue {
+    // A bare array or scalar is version 0 and reaches its decoder exactly as it arrived.
+    guard case .object(let object) = value else { return value }
     var stripped = object
     stripped["version"] = nil
     // Version 0 is the shape from before versioning, so a `kind` there is the legacy decoder's to read.
@@ -157,11 +166,14 @@ public enum GoldenFileSupport {
   }
 
   /// The version a file carries, and whether it has a `version` key at all.
-  public static func version(of data: Data, model: String, location: String) throws -> (version: Int, hasKey: Bool) {
-    guard case .object(let object) = try JSONValue.parse(data, mode: .file) else {
-      throw VersionedStoreIssue.notAnObject(model: model, arrived: "a value that isn’t an object", location: location)
-    }
-    return (try VersionProbe.version(in: object, model: model, location: location), object["version"] != nil)
+  public static func version(of data: Data, model: String, location: String) throws -> (
+    version: Int, hasKey: Bool, isObject: Bool
+  ) {
+    let value = try JSONValue.parse(data, mode: .file)
+    let probe = try VersionProbe.version(of: value, model: model, location: location)
+    var isObject = false
+    if case .object = value { isObject = true }
+    return (probe.version, probe.hasKey, isObject)
   }
 
   /// Decodes a file at its own version's type and writes it back in canonical form.
@@ -174,11 +186,9 @@ public enum GoldenFileSupport {
   private static func roundTrip<M: VersionedModel>(of _: M.Type, data: Data, model: String, location: String) throws
     -> Data
   {
-    guard case .object(let object) = try JSONValue.parse(data, mode: .file) else {
-      throw VersionedStoreIssue.notAnObject(model: model, arrived: "a value that isn’t an object", location: location)
-    }
-    let version = try VersionProbe.version(in: object, model: model, location: location)
-    let stripped = try VersionedChain.envelope(of: object, for: M.self, version: version, model: model, location: location)
+    let value = try JSONValue.parse(data, mode: .file)
+    let version = try VersionProbe.version(of: value, model: model, location: location).version
+    let stripped = try VersionedChain.envelope(of: value, for: M.self, version: version, model: model, location: location)
     let decoded = try VersionedChain.decode(M.self, from: stripped)
     return try CanonicalForm.data(for: decoded as! M, addingEnvelope: M.version > 0)
   }

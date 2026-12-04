@@ -10,7 +10,7 @@ public struct VersionedStore: Sendable {
     reporter = Reporter(report: report)
   }
 
-  /// Reads `version` (missing is 0), decodes that version’s type, and upgrades it step by step to `Current`.
+  /// Reads `version` (missing is 0, and so is a top-level array or scalar), decodes that version’s type, and upgrades it step by step to `Current`.
   /// `location` names the file or column in errors.
   public func load<Current: VersionedModel>(
     _: Current.Type,
@@ -26,10 +26,7 @@ public struct VersionedStore: Sendable {
       } catch {
         throw VersionedStoreIssue.notJSON(model: model, location: location, underlying: error)
       }
-      guard case .object(let object) = value else {
-        throw VersionedStoreIssue.notAnObject(model: model, arrived: value.summary, location: location)
-      }
-      let arrived = try VersionProbe.version(in: object, model: model, location: location)
+      let arrived = try VersionProbe.version(of: value, model: model, location: location).version
       guard arrived <= Current.version else {
         throw VersionedStoreIssue.newerVersion(
           model: model, supported: Current.version, arrived: arrived, location: location)
@@ -39,7 +36,7 @@ public struct VersionedStore: Sendable {
           model: model, oldest: chain.types.last?.version ?? Current.version, arrived: arrived, location: location)
       }
       let stripped = try VersionedChain.envelope(
-        of: object, for: chain.types[index], version: arrived, model: model, location: location)
+        of: value, for: chain.types[index], version: arrived, model: model, location: location)
       var current: any VersionedModel
       do {
         current = try VersionedChain.decode(chain.types[index], from: stripped)

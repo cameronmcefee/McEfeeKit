@@ -9,8 +9,6 @@ public enum VersionedStoreIssue: Error, Sendable, CustomStringConvertible, Local
   case invalidVersion(model: String, arrived: String, location: String)
   /// The file is older than the oldest type this build keeps.
   case olderVersion(model: String, oldest: Int, arrived: Int, location: String)
-  /// The file’s top-level value isn’t an object, so it has nowhere to keep a `version`.
-  case notAnObject(model: String, arrived: String, location: String)
   /// The file’s `kind` isn’t the one its version’s type expects.
   case kindMismatch(model: String, expected: String, arrived: String, location: String)
   /// The bytes aren’t JSON this build can read.
@@ -32,8 +30,6 @@ public enum VersionedStoreIssue: Error, Sendable, CustomStringConvertible, Local
       "`\(model)` needs a version that is a whole number at or above 0, but got \(arrived), in \(location)."
     case .olderVersion(let model, let oldest, let arrived, let location):
       "`\(model)` version \(arrived) is older than the oldest this build reads (\(oldest)), in \(location)."
-    case .notAnObject(let model, let arrived, let location):
-      "`\(model)` needs a JSON object, but got \(arrived), in \(location)."
     case .kindMismatch(let model, let expected, let arrived, let location):
       "`\(model)` needs kind “\(expected)”, but got \(arrived), in \(location)."
     case .notJSON(let model, let location, let underlying):
@@ -54,7 +50,7 @@ public enum VersionedStoreIssue: Error, Sendable, CustomStringConvertible, Local
   var model: String {
     switch self {
     case .newerVersion(let model, _, _, _), .invalidVersion(let model, _, _), .olderVersion(let model, _, _, _),
-      .notJSON(let model, _, _), .notAnObject(let model, _, _), .kindMismatch(let model, _, _, _),
+      .notJSON(let model, _, _), .kindMismatch(let model, _, _, _),
       .undecodable(let model, _, _, _), .upgradeFailed(let model, _, _, _, _),
       .chainMiswired(let model, _, _, _), .cannotSave(let model, _, _, _):
       model
@@ -68,7 +64,6 @@ public enum VersionedStoreIssue: Error, Sendable, CustomStringConvertible, Local
     case .newerVersion: "newerVersion"
     case .invalidVersion: "invalidVersion"
     case .olderVersion: "olderVersion"
-    case .notAnObject: "notAnObject"
     case .kindMismatch: "kindMismatch"
     case .notJSON: "notJSON"
     case .undecodable: "undecodable"
@@ -83,7 +78,7 @@ public enum VersionedStoreIssue: Error, Sendable, CustomStringConvertible, Local
   var arrived: String {
     switch self {
     case .newerVersion(_, _, let arrived, _), .olderVersion(_, _, let arrived, _): String(arrived)
-    case .invalidVersion(_, let arrived, _), .notAnObject(_, let arrived, _), .kindMismatch(_, _, let arrived, _),
+    case .invalidVersion(_, let arrived, _), .kindMismatch(_, _, let arrived, _),
       .chainMiswired(_, _, let arrived, _), .cannotSave(_, _, let arrived, _):
       arrived
     case .undecodable(_, let version, _, _): String(version)

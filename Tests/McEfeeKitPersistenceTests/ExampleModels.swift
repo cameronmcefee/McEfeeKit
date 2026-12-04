@@ -182,3 +182,53 @@ struct DecimalFieldV1: VersionedModel {
   static let version = 1
   var value: Decimal
 }
+
+/// A list saved as a bare array before versioning.
+struct ListV0: VersionedModel {
+  static let version = 0
+  var items: [Int]
+
+  init(items: [Int]) { self.items = items }
+
+  func encode(to encoder: any Encoder) throws {
+    var container = encoder.unkeyedContainer()
+    for item in items { try container.encode(item) }
+  }
+
+  init(from decoder: any Decoder) throws {
+    var container = try decoder.unkeyedContainer()
+    items = []
+    while !container.isAtEnd { items.append(try container.decode(Int.self)) }
+  }
+}
+
+struct ListV1: UpgradedModel {
+  static let version = 1
+  var items: [Int]
+
+  init(upgrading previous: ListV0) throws { items = previous.items }
+}
+
+/// A count saved as a bare number before versioning.
+struct CountV0: VersionedModel {
+  static let version = 0
+  var count: Int
+
+  init(count: Int) { self.count = count }
+
+  func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(count)
+  }
+
+  init(from decoder: any Decoder) throws {
+    count = try decoder.singleValueContainer().decode(Int.self)
+  }
+}
+
+struct CountV1: UpgradedModel {
+  static let version = 1
+  var count: Int
+
+  init(upgrading previous: CountV0) throws { count = previous.count }
+}

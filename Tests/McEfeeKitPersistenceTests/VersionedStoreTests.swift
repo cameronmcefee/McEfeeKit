@@ -115,16 +115,31 @@ private func json(_ text: String) -> Data { Data(text.utf8) }
     #expect(recorder.issues.count == 1)
   }
 
+  @Test func readsABareArrayAsVersionZeroAndUpgradesIt() throws {
+    let recorder = Recorder()
+    let list = try recorder.store.load(ListV1.self, from: json("[1, 2, 3]"), location: "x")
+    #expect(list.items == [1, 2, 3])
+    #expect(recorder.issues.isEmpty)
+  }
+
+  @Test func readsABareScalarAsVersionZeroAndUpgradesIt() throws {
+    let recorder = Recorder()
+    let count = try recorder.store.load(CountV1.self, from: json("7"), location: "x")
+    #expect(count.count == 7)
+    #expect(recorder.issues.isEmpty)
+  }
+
   @Test(arguments: ["[1, 2]", "3", #""text""#, "null", "true"])
-  func refusesATopLevelThatIsNotAnObject(text: String) {
+  func refusesATopLevelThatIsNotAnObjectAsOlderWhenThereIsNoVersionZero(text: String) {
     let recorder = Recorder()
     #expect(throws: VersionedStoreIssue.self) {
-      try recorder.store.load(InboxItem.self, from: json(text), location: "x")
+      try recorder.store.load(StartsAtOneV2.self, from: json(text), location: "x")
     }
-    guard case .notAnObject? = recorder.issues.first else {
-      Issue.record("expected notAnObject, got \(recorder.issues)")
+    guard case .olderVersion(_, let oldest, let arrived, _)? = recorder.issues.first else {
+      Issue.record("expected olderVersion, got \(recorder.issues)")
       return
     }
+    #expect((oldest, arrived) == (1, 0))
   }
 
   @Test func refusesBytesThatAreNotJSON() {

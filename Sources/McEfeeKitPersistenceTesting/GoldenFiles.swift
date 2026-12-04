@@ -69,6 +69,9 @@ public func verifyGoldenFiles<Current: VersionedModel>(for _: Current.Type, in d
       let probe = try GoldenFileSupport.version(of: data, model: model, location: name)
       if fileVersion == 0 {
         if probe.hasKey { failures.append("\(name): version 0 is the shape from before versioning, so it has no `version` key.") }
+      } else if !probe.isObject {
+        failures.append("\(name): version \(fileVersion) is always a JSON object, but the file holds an array or a single value.")
+        continue
       } else if probe.version != fileVersion {
         failures.append("\(name): the name says version \(fileVersion), but the file says \(probe.version).")
         continue

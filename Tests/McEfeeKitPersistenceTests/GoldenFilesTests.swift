@@ -33,7 +33,35 @@ import McEfeeKitPersistenceTesting
     }
   }
 
+  private static let list0 = "[\n  1,\n  2\n]\n"
+  private static let list1 = "{\n  \"items\": [\n    1,\n    2\n  ],\n  \"version\": 1\n}\n"
+
+  @Test func acceptsABareArrayAsVersionZero() throws {
+    let found = try Self.failures(ListV1.self, ["v0.json": Self.list0, "v1.json": Self.list1])
+    #expect(found.isEmpty)
+  }
+
+  @Test func acceptsABareScalarAsVersionZero() throws {
+    let found = try Self.failures(
+      CountV1.self, ["v0.json": "7\n", "v1.json": "{\n  \"count\": 7,\n  \"version\": 1\n}\n"])
+    #expect(found.isEmpty)
+  }
+
+  @Test func failsWhenAVersionOneFileIsAnArray() throws {
+    let found = try Self.failures(ListV1.self, ["v0.json": Self.list0, "v1.json": Self.list0])
+    #expect(found.count == 1)
+    #expect(found[0].hasPrefix("v1.json") && found[0].contains("always a JSON object"))
+  }
+
+  @Test func failsWhenAnArrayVersionZeroFileIsNotCanonical() throws {
+    let found = try Self.failures(ListV1.self, ["v0.json": "[1,2]\n", "v1.json": Self.list1])
+    #expect(found.count == 1)
+    #expect(found[0].hasPrefix("v0.json") && found[0].contains("changes it"))
+  }
+
   @Test func passesTheShippedFixtures() throws {
+    try verifyGoldenFiles(for: ListV1.self, in: Self.fixtures("List"))
+    try verifyGoldenFiles(for: CountV1.self, in: Self.fixtures("Count"))
     try verifyGoldenFiles(for: InboxItem.self, in: Self.fixtures("InboxItem"))
     try verifyGoldenFiles(for: NoteV2.self, in: Self.fixtures("Note"))
   }
