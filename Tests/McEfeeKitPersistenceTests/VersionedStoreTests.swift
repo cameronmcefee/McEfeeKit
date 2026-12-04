@@ -53,27 +53,45 @@ private func json(_ text: String) -> Data { Data(text.utf8) }
 
   // MARK: Refusals on load
 
-  @Test func reportsANewerVersionOncePerModelAndVersionAcrossCopies() throws {
+  @Test func throwsANewerVersionWithoutReportingIt() {
+    let recorder = Recorder()
+    let store = recorder.store
+    for _ in 0..<2 {
+      do {
+        _ = try store.load(InboxItem.self, from: json(#"{"version": 3}"#), location: "inbox/a.json")
+        Issue.record("expected newerVersion to be thrown")
+      } catch let issue as VersionedStoreIssue {
+        guard case .newerVersion(let model, let supported, let arrived, let location) = issue else {
+          Issue.record("expected newerVersion, got \(issue)")
+          return
+        }
+        #expect((model, supported, arrived, location) == ("InboxItem", 2, 3, "inbox/a.json"))
+        #expect(issue.description == "`InboxItem` version 3 is newer than this build reads (up to 2), in inbox/a.json.")
+      } catch {
+        Issue.record("expected a VersionedStoreIssue, got \(error)")
+      }
+    }
+    #expect(recorder.issues.isEmpty)
+  }
+
+  @Test func stillReportsOtherRefusalsOncePerModelAndVersionAcrossCopies() {
     let recorder = Recorder()
     let store = recorder.store
     let copy = store
-    func load(_ store: VersionedStore, _ version: Int) {
-      _ = try? store.load(InboxItem.self, from: json(#"{"version": \#(version)}"#), location: "inbox/a.json")
+    func load(_ store: VersionedStore, _ text: String) {
+      _ = try? store.load(InboxItem.self, from: json(text), location: "inbox/a.json")
     }
-    load(store, 3)
-    load(copy, 3)
-    load(store, 3)
+    load(store, "not json")
+    load(copy, "not json")
+    load(store, "not json")
     #expect(recorder.issues.count == 1)
-    load(copy, 4)
+    load(copy, #"{"version": null}"#)
     #expect(recorder.issues.count == 2)
-    guard case .newerVersion(let model, let supported, let arrived, let location) = recorder.issues[0] else {
-      Issue.record("expected newerVersion, got \(recorder.issues[0])")
+    guard case .notJSON(let model, let location, _) = recorder.issues[0] else {
+      Issue.record("expected notJSON, got \(recorder.issues[0])")
       return
     }
-    #expect((model, supported, arrived, location) == ("InboxItem", 2, 3, "inbox/a.json"))
-    #expect(
-      recorder.issues[0].description
-        == "`InboxItem` version 3 is newer than this build reads (up to 2), in inbox/a.json.")
+    #expect((model, location) == ("InboxItem", "inbox/a.json"))
   }
 
   @Test(arguments: [
