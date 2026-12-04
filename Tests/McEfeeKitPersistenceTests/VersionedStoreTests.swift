@@ -1,0 +1,245 @@
+import Foundation
+import Testing
+
+@testable import McEfeeKitPersistence
+
+final class Recorder: Sendable {
+  private let lock = NSLock()
+  nonisolated(unsafe) private var stored: [VersionedStoreIssue] = []
+  var issues: [VersionedStoreIssue] {
+    lock.withLock { stored }
+  }
+  func add(_ issue: VersionedStoreIssue) {
+    lock.withLock { stored.append(issue) }
+  }
+  var store: VersionedStore {
+    VersionedStore(report: { [self] in add($0) })
+  }
+}
+
+func fixtureData(_ model: String, _ name: String) throws -> Data {
+  let url = try #require(Bundle.module.url(forResource: "Fixtures/\(model)/\(name)", withExtension: "json"))
+  return try Data(contentsOf: url)
+}
+
+private func json(_ text: String) -> Data { Data(text.utf8) }
+
+@Suite struct VersionedStoreTests {
+  // MARK: Round trips
+
+  @Test func savesTheCanonicalBytesOfEachFixture() throws {
+    let store = Recorder().store
+    let tagged = InboxItemV2(title: "Buy milk", isDone: true, tags: ["home", "food"])
+    #expect(try store.save(tagged) == fixtureData("InboxItem", "v2-tagged"))
+    #expect(try store.save(NoteV2(text: "Hello", pinned: true)) == fixtureData("Note", "v2"))
+  }
+
+  @Test func loadsEveryVersionUpToTheCurrentOne() throws {
+    let recorder = Recorder()
+    for name in ["v0", "v1", "v2", "v2-tagged"] {
+      let item = try recorder.store.load(InboxItem.self, from: fixtureData("InboxItem", name), location: name)
+      #expect(item.title == "Buy milk")
+    }
+    let upgraded = try recorder.store.load(InboxItem.self, from: fixtureData("InboxItem", "v1"), location: "v1")
+    #expect(upgraded.isDone && upgraded.tags.isEmpty)
+    #expect(recorder.issues.isEmpty)
+  }
+
+  @Test func acceptsAVersionWrittenAsAFloat() throws {
+    let item = try Recorder().store.load(
+      InboxItemV1.self, from: json(#"{"version": 1.0, "title": "a", "isDone": true}"#), location: "x")
+    #expect(item.isDone)
+  }
+
+  // MARK: Refusals on load
+
+  @Test func reportsANewerVersionOncePerModelAndVersionAcrossCopies() throws {
+    let recorder = Recorder()
+    let store = recorder.store
+    let copy = store
+    func load(_ store: VersionedStore, _ version: Int) {
+      _ = try? store.load(InboxItem.self, from: json(#"{"version": \#(version)}"#), location: "inbox/a.json")
+    }
+    load(store, 3)
+    load(copy, 3)
+    load(store, 3)
+    #expect(recorder.issues.count == 1)
+    load(copy, 4)
+    #expect(recorder.issues.count == 2)
+    guard case .newerVersion(let model, let supported, let arrived, let location) = recorder.issues[0] else {
+      Issue.record("expected newerVersion, got \(recorder.issues[0])")
+      return
+    }
+    #expect((model, supported, arrived, location) == ("InboxItem", 2, 3, "inbox/a.json"))
+    #expect(
+      recorder.issues[0].description
+        == "`InboxItem` version 3 is newer than this build reads (up to 2), in inbox/a.json.")
+  }
+
+  @Test(arguments: [
+    (#"null"#, "null"), (#""1""#, "“1”"), (#"true"#, "true"), (#"false"#, "false"), (#"-1"#, "-1"),
+    (#"1.5"#, "1.5"), (#"1e30"#, "1e+30"), (#"[]"#, "an array"), (#"{}"#, "an object"),
+  ])
+  func refusesAVersionThatIsNotAWholeNumber(raw: String, shown: String) {
+    let recorder = Recorder()
+    #expect(throws: VersionedStoreIssue.self) {
+      try recorder.store.load(InboxItem.self, from: json(#"{"version": \#(raw), "title": "a"}"#), location: "x")
+    }
+    guard case .invalidVersion(_, let arrived, _)? = recorder.issues.first else {
+      Issue.record("expected invalidVersion, got \(recorder.issues)")
+      return
+    }
+    #expect(arrived == shown)
+  }
+
+  @Test func reportsAMalformedVersionOnceToo() {
+    let recorder = Recorder()
+    let store = recorder.store
+    for _ in 0..<3 { _ = try? store.load(InboxItem.self, from: json(#"{"version": null}"#), location: "x") }
+    #expect(recorder.issues.count == 1)
+  }
+
+  @Test(arguments: ["[1, 2]", "3", #""text""#, "null", "true"])
+  func refusesATopLevelThatIsNotAnObject(text: String) {
+    let recorder = Recorder()
+    #expect(throws: VersionedStoreIssue.self) {
+      try recorder.store.load(InboxItem.self, from: json(text), location: "x")
+    }
+    guard case .notAnObject? = recorder.issues.first else {
+      Issue.record("expected notAnObject, got \(recorder.issues)")
+      return
+    }
+  }
+
+  @Test func refusesBytesThatAreNotJSON() {
+    let recorder = Recorder()
+    #expect(throws: VersionedStoreIssue.self) {
+      try recorder.store.load(InboxItem.self, from: json("{nope"), location: "x")
+    }
+    guard case .notJSON? = recorder.issues.first else {
+      Issue.record("expected notJSON, got \(recorder.issues)")
+      return
+    }
+  }
+
+  @Test func refusesAFileOlderThanTheOldestTypeAndReportsIt() {
+    let recorder = Recorder()
+    #expect(throws: VersionedStoreIssue.self) {
+      try recorder.store.load(StartsAtOneV2.self, from: json(#"{"title": "a"}"#), location: "x")
+    }
+    guard case .olderVersion(_, let oldest, let arrived, _)? = recorder.issues.first else {
+      Issue.record("expected olderVersion, got \(recorder.issues)")
+      return
+    }
+    #expect((oldest, arrived) == (1, 0))
+  }
+
+  @Test func reportsAFileItsTypeCantDecode() {
+    let recorder = Recorder()
+    #expect(throws: VersionedStoreIssue.self) {
+      try recorder.store.load(InboxItem.self, from: json(#"{"version": 2, "title": 4}"#), location: "x")
+    }
+    guard case .undecodable(_, let version, _, _)? = recorder.issues.first else {
+      Issue.record("expected undecodable, got \(recorder.issues)")
+      return
+    }
+    #expect(version == 2)
+  }
+
+  @Test func reportsAThrowingUpgradeStep() {
+    let recorder = Recorder()
+    #expect(throws: VersionedStoreIssue.self) {
+      try recorder.store.load(ThrowingV1.self, from: json(#"{"legacy": "x"}"#), location: "x")
+    }
+    guard case .upgradeFailed(_, let from, let to, _, let underlying)? = recorder.issues.first else {
+      Issue.record("expected upgradeFailed, got \(recorder.issues)")
+      return
+    }
+    #expect((from, to) == (0, 1))
+    #expect(underlying is ThrowingV1.Unknown)
+  }
+
+  @Test func failsLoudlyWhenPreviousIsNotTheVersionBefore() {
+    let recorder = Recorder()
+    #expect(throws: VersionedStoreIssue.self) {
+      try recorder.store.load(SkippingV3.self, from: json(#"{"version": 3, "title": "a"}"#), location: "x")
+    }
+    guard case .chainMiswired(let model, _, _, _)? = recorder.issues.first else {
+      Issue.record("expected chainMiswired, got \(recorder.issues)")
+      return
+    }
+    #expect(model == "Skipping")
+  }
+
+  @Test func namesTheModelWithoutItsVersionSuffix() {
+    #expect(VersionedModelName.of(InboxItemV2.self) == "InboxItem")
+    #expect(VersionedModelName.of(InboxItemV0.self) == "InboxItem")
+    #expect(VersionedModelName.of(VersionZeroOnly.self) == "VersionZeroOnly")
+    #expect(VersionedModelName.of(Int.self) == "Int")
+  }
+
+  // MARK: kind
+
+  @Test func checksKindFromVersionOneOn() throws {
+    let recorder = Recorder()
+    let note = try recorder.store.load(NoteV2.self, from: fixtureData("Note", "v1"), location: "x")
+    #expect(note.text == "Hello" && !note.pinned)
+    for text in [
+      #"{"version": 2, "kind": "other", "text": "a", "pinned": true}"#,
+      #"{"version": 2, "text": "a", "pinned": true}"#,
+      #"{"version": 2, "kind": 4, "text": "a", "pinned": true}"#,
+      #"{"version": 1, "kind": "other", "text": "a"}"#,
+    ] {
+      #expect(throws: VersionedStoreIssue.self) { try recorder.store.load(NoteV2.self, from: json(text), location: "x") }
+    }
+    guard case .kindMismatch(_, let expected, let arrived, _)? = recorder.issues.first else {
+      Issue.record("expected kindMismatch, got \(recorder.issues)")
+      return
+    }
+    #expect((expected, arrived) == ("note", "“other”"))
+  }
+
+  @Test func keepsAKindFieldOfItsOwnWhenTheModelHasNoKind() throws {
+    let model = try Recorder().store.load(
+      OwnKindKeyV1.self, from: json(#"{"version": 1, "kind": "mine"}"#), location: "x")
+    #expect(model.kind == "mine")
+  }
+
+  // MARK: save
+
+  @Test func refusesToSaveVersionZero() {
+    let recorder = Recorder()
+    #expect(throws: VersionedStoreIssue.self) { try recorder.store.save(VersionZeroOnly(title: "a")) }
+    guard case .cannotSave? = recorder.issues.first else {
+      Issue.record("expected cannotSave, got \(recorder.issues)")
+      return
+    }
+  }
+
+  @Test func refusesToSaveAModelThatIsNotAnObject() {
+    let recorder = Recorder()
+    #expect(throws: VersionedStoreIssue.self) { try recorder.store.save(ArrayModelV1(items: [1])) }
+    guard case .cannotSave? = recorder.issues.first else {
+      Issue.record("expected cannotSave, got \(recorder.issues)")
+      return
+    }
+  }
+
+  @Test func refusesToSaveAModelWithAVersionKeyOfItsOwn() {
+    #expect(throws: VersionedStoreIssue.self) { try Recorder().store.save(HasVersionKeyV1(version: 9)) }
+  }
+
+  @Test func refusesToSaveAModelWithAKindKeyWhenItHasAKind() {
+    #expect(throws: VersionedStoreIssue.self) { try Recorder().store.save(HasKindKeyV1(kind: "x")) }
+  }
+
+  @Test func savesAKindFieldOfItsOwnWhenTheModelHasNoKind() throws {
+    let bytes = try Recorder().store.save(OwnKindKeyV1(kind: "mine"))
+    #expect(String(decoding: bytes, as: UTF8.self) == "{\n  \"kind\": \"mine\",\n  \"version\": 1\n}\n")
+  }
+
+  @Test func refusesToSaveANumberJavaScriptCantReadBack() {
+    #expect(throws: VersionedStoreIssue.self) { try Recorder().store.save(BigIntV1(value: UInt64.max)) }
+    #expect(throws: VersionedStoreIssue.self) { try Recorder().store.save(BigNumberV1(value: .nan)) }
+  }
+}

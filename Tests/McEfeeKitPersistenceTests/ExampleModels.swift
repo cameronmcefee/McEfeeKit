@@ -1,0 +1,146 @@
+import McEfeeKitPersistence
+
+/// The shape from before versioning.
+struct InboxItemV0: VersionedModel {
+  static let version = 0
+  var title: String
+}
+
+struct InboxItemV1: UpgradedModel {
+  static let version = 1
+  var title: String
+  var isDone: Bool
+
+  init(title: String, isDone: Bool) {
+    self.title = title
+    self.isDone = isDone
+  }
+
+  init(upgrading previous: InboxItemV0) throws {
+    self.init(title: previous.title, isDone: false)
+  }
+}
+
+struct InboxItemV2: UpgradedModel {
+  static let version = 2
+  var title: String
+  var isDone: Bool
+  var tags: [String]
+
+  init(title: String, isDone: Bool, tags: [String]) {
+    self.title = title
+    self.isDone = isDone
+    self.tags = tags
+  }
+
+  init(upgrading previous: InboxItemV1) throws {
+    self.init(title: previous.title, isDone: previous.isDone, tags: [])
+  }
+}
+
+typealias InboxItem = InboxItemV2
+
+struct NoteV1: VersionedModel {
+  static let version = 1
+  static let kind: String? = "note"
+  var text: String
+}
+
+struct NoteV2: UpgradedModel {
+  static let version = 2
+  static let kind: String? = "note"
+  var text: String
+  var pinned: Bool
+
+  init(text: String, pinned: Bool) {
+    self.text = text
+    self.pinned = pinned
+  }
+
+  init(upgrading previous: NoteV1) throws {
+    self.init(text: previous.text, pinned: false)
+  }
+}
+
+struct ThrowingV0: VersionedModel {
+  static let version = 0
+  var legacy: String
+}
+
+struct ThrowingV1: UpgradedModel {
+  static let version = 1
+  var title: String
+
+  struct Unknown: Error {}
+
+  init(upgrading previous: ThrowingV0) throws {
+    throw Unknown()
+  }
+}
+
+/// A chain whose `Previous` skips a version.
+struct SkippingV3: UpgradedModel {
+  static let version = 3
+  var title: String
+  init(upgrading previous: InboxItemV1) throws { title = previous.title }
+}
+
+/// A chain that starts at version 1, with no version 0 type.
+struct StartsAtOneV1: VersionedModel {
+  static let version = 1
+  var title: String
+}
+
+struct StartsAtOneV2: UpgradedModel {
+  static let version = 2
+  var title: String
+  init(upgrading previous: StartsAtOneV1) throws { title = previous.title }
+}
+
+struct ArrayModelV1: VersionedModel {
+  static let version = 1
+  var items: [Int]
+
+  func encode(to encoder: any Encoder) throws {
+    var container = encoder.unkeyedContainer()
+    for item in items { try container.encode(item) }
+  }
+
+  init(items: [Int]) { self.items = items }
+  init(from decoder: any Decoder) throws {
+    var container = try decoder.unkeyedContainer()
+    items = []
+    while !container.isAtEnd { items.append(try container.decode(Int.self)) }
+  }
+}
+
+struct HasVersionKeyV1: VersionedModel {
+  static let version = 1
+  var version: Int
+}
+
+struct HasKindKeyV1: VersionedModel {
+  static let version = 1
+  static let kind: String? = "thing"
+  var kind: String
+}
+
+struct OwnKindKeyV1: VersionedModel {
+  static let version = 1
+  var kind: String
+}
+
+struct VersionZeroOnly: VersionedModel {
+  static let version = 0
+  var title: String
+}
+
+struct BigNumberV1: VersionedModel {
+  static let version = 1
+  var value: Double
+}
+
+struct BigIntV1: VersionedModel {
+  static let version = 1
+  var value: UInt64
+}
