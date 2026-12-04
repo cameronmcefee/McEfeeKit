@@ -108,7 +108,9 @@ struct VersionedChain {
 enum CanonicalForm {
   /// The model's canonical bytes. From version 1 on, `version` (and `kind`, where there is one) is added; version 0
   /// is the shape from before versioning, so it is written without either, and only golden files do that.
-  static func data<M: VersionedModel>(for model: M, addingEnvelope: Bool) throws -> Data {
+  static func data<M: VersionedModel>(
+    for model: M, addingEnvelope: Bool, layout: VersionedStore.Layout = .pretty
+  ) throws -> Data {
     let name = VersionedModelName.of(M.self)
     if addingEnvelope && M.version == 0 {
       throw VersionedStoreIssue.cannotSave(
@@ -145,7 +147,7 @@ enum CanonicalForm {
       written = .object(object)
     }
     do {
-      return try CanonicalJSON.data(for: written)
+      return try CanonicalJSON.data(for: written, layout: layout)
     } catch {
       throw VersionedStoreIssue.cannotSave(
         model: name, expected: "numbers JSON can hold", arrived: "\(error)", underlying: nil)

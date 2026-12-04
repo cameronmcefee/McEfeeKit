@@ -45,6 +45,8 @@ Every model declares `static let kind: String? = nil`, or a name such as `static
 
 `save` writes one canonical form: keys sorted by UTF-16 code unit, two-space indent, and strings and numbers as `JSON.stringify` writes them. A golden file compares byte for byte, and the JavaScript package writes the same bytes. Two limits come with it. Swift can’t hold a lone surrogate in a string. `JSONDecoder` also merges keys that differ only by Unicode normalization.
 
+For a payload that lives in a URL, `save(_:layout: .compact)` writes the same keys, numbers, and strings with no whitespace and no trailing newline, matching `JSON.stringify`. `load` reads either layout. Golden files stay pretty.
+
 To check saved files in tests, use `McEfeeKitPersistenceTesting`.
 
 ## Topics
