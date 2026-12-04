@@ -37,7 +37,7 @@ let package = Package(
     .testTarget(
       name: "McEfeeKitPersistenceTests",
       dependencies: ["McEfeeKitPersistence", "McEfeeKitPersistenceTesting"],
-      resources: [.copy("Fixtures")]
+      resources: [.copy("Fixtures"), .copy("Conformance")]
     ),
   ]
 )

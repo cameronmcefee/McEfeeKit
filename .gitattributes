@@ -1,3 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
 *.json -text eol=lf
+Tests/McEfeeKitPersistenceTests/Conformance/SOURCE -text eol=lf

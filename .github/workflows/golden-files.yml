@@ -1,0 +1,11 @@
+name: Golden files
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  append-only:
+    uses: cameronmcefee/mcefeekit-js/.github/workflows/append-only.yml@v1.0.1
