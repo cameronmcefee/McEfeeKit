@@ -5,13 +5,15 @@ import os
 public struct VersionedStore: Sendable {
   private let reporter: Reporter
 
-  /// No default: a store always says where problems go.
+  /// No default: a store always says where problems go. `report` gets every issue except `newerVersion`.
   public init(report: @escaping @Sendable (VersionedStoreIssue) -> Void) {
     reporter = Reporter(report: report)
   }
 
   /// Reads `version` (missing is 0, and so is a top-level array or scalar), decodes that version’s type, and upgrades it step by step to `Current`.
   /// `location` names the file or column in errors.
+  /// Throws `VersionedStoreIssue.newerVersion` for a file from a newer build without calling `report`; catch it and ask the person to update.
+  /// Every other issue is reported, once per launch, and thrown.
   public func load<Current: VersionedModel>(
     _: Current.Type,
     from data: Data,
@@ -63,7 +65,7 @@ public struct VersionedStore: Sendable {
       }
       return result
     } catch let issue as VersionedStoreIssue {
-      reporter.send(issue)
+      if issue.isReported { reporter.send(issue) }
       throw issue
     }
   }

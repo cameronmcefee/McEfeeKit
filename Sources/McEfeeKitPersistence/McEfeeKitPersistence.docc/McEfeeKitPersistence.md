@@ -1,6 +1,6 @@
 # ``McEfeeKitPersistence``
 
-Saves a model as JSON with a top-level `version`, and loads any older version by upgrading it one step at a time. A file from a newer build is reported and refused, not read.
+Saves a model as JSON with a top-level `version`, and loads any older version by upgrading it one step at a time. A file from a newer build is refused, not read, and isn’t reported.
 
 ## Overview
 
@@ -38,6 +38,8 @@ let store = VersionedStore(report: { issue in crashReporter.capture(issue.descri
 let data = try store.save(item)
 let item = try store.load(InboxItem.self, from: data, location: "inbox/\(id).json")
 ```
+
+`load` throws ``VersionedStoreIssue/newerVersion(model:supported:arrived:location:)`` for a file written by a newer build. That means the person hasn’t updated, so the store doesn’t pass it to `report`. Catch it and ask them to update. Every other issue is reported, once per launch, and thrown.
 
 A file with no `version` key is version 0, the shape from before versioning. Give it a type with `version = 0` only if you need to read those files; nothing saves version 0. A top-level array or scalar has nowhere to keep `version`, so it is version 0 too: its type decodes it exactly as it arrived, and the step up to version 1 wraps it in an object. With no version 0 type, it is refused as an older version. `save` always writes an object, so a model that encodes to a bare array is refused; wrap it in a struct.
 

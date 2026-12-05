@@ -1,9 +1,9 @@
 import Foundation
 
-/// What the store refused, reported through `VersionedStore`’s `report` closure and thrown to the caller.
+/// What the store refused, thrown to the caller and, except for `newerVersion`, reported through `VersionedStore`’s `report` closure.
 /// Every case names what was expected, what arrived, and where.
 public enum VersionedStoreIssue: Error, Sendable, CustomStringConvertible, LocalizedError {
-  /// The file is newer than the newest type this build keeps.
+  /// The file is newer than the newest type this build keeps. Thrown but not reported: the app should catch it and ask the person to update.
   case newerVersion(model: String, supported: Int, arrived: Int, location: String)
   /// The `version` key isn’t a whole number at or above 0.
   case invalidVersion(model: String, arrived: String, location: String)
@@ -46,6 +46,17 @@ public enum VersionedStoreIssue: Error, Sendable, CustomStringConvertible, Local
   }
 
   public var errorDescription: String? { description }
+
+  /// Whether the store passes this issue to `report`. Exhaustive on purpose, so a new case has to decide.
+  var isReported: Bool {
+    switch self {
+    // A newer file means the person hasn't updated yet, which isn't a bug to report.
+    case .newerVersion: false
+    case .invalidVersion, .olderVersion, .kindMismatch, .notJSON, .undecodable, .upgradeFailed, .chainMiswired,
+      .cannotSave:
+      true
+    }
+  }
 
   var model: String {
     switch self {
